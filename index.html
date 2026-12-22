@@ -703,10 +703,11 @@
       <a href="#stars" data-i18n="nav_stars">Stars</a>
       <a href="#everything" data-i18n="nav_everything">The app</a>
       <a href="#waitlist" data-i18n="nav_waitlist">Waitlist</a>
-      <a href="privacy.html">Privacy / Privacidad</a>
-      <a href="terms.html">Terms / Términos</a>
+      <a href="/privacy/" data-i18n="f_privacy">Privacy</a>
+      <a href="/terms/" data-i18n="f_terms">Terms</a>
+      <a href="/soporte/" data-i18n="f_support">Support</a>
     </div>
-    <p>© 2026 Galilea Fish, Inc. — Instapets · instapets.app</p>
+    <p>© 2026 Galilea Fish, Inc. · Instapets · instapets.app</p>
   </div>
 </footer>
 
@@ -771,7 +772,8 @@
       err_fields:"Please add your name, your pet's name and a valid email.",
       success_title:"You're in, {pet} is on the list!",
       card_found:"FOUNDING MEMBER", card_star:"The star", card_line:"Life is better with pets",
-      foot_tag:"Show your best friend. Life is better with pets."
+      foot_tag:"Show your best friend. Life is better with pets.",
+      err_send:"We couldn't save your spot. Check your connection and try again.", f_privacy:"Privacy", f_terms:"Terms", f_support:"Support"
     },
     es: {
       nav_stars:"Estrellas", nav_everything:"La app", nav_business:"Para negocios", nav_waitlist:"Lista de espera",
@@ -829,7 +831,8 @@
       err_fields:"Por favor agrega tu nombre, el nombre de tu mascota y un correo válido.",
       success_title:"¡Ya están dentro! {pet} está en la lista.",
       card_found:"MIEMBRO FUNDADOR", card_star:"La estrella", card_line:"La vida es mejor con mascotas",
-      foot_tag:"Muestra a tu mejor amigo. La vida es mejor con mascotas."
+      foot_tag:"Muestra a tu mejor amigo. La vida es mejor con mascotas.",
+      err_send:"No pudimos guardar tu lugar. Revisa tu conexión e inténtalo de nuevo.", f_privacy:"Privacidad", f_terms:"Términos", f_support:"Soporte"
     },
     zh: {
       nav_stars:"明星宠物", nav_everything:"应用", nav_business:"商家合作", nav_waitlist:"候补名单",
@@ -887,7 +890,8 @@
       err_fields:"请填写你的名字、宠物的名字和一个有效的邮箱。",
       success_title:"成功加入！{pet} 已经在名单上了。",
       card_found:"创始会员", card_star:"大明星", card_line:"有宠物的生活更美好",
-      foot_tag:"秀出你最好的朋友。有宠物的生活更美好。"
+      foot_tag:"秀出你最好的朋友。有宠物的生活更美好。",
+      err_send:"无法保存你的名额。请检查网络后重试。", f_privacy:"隐私", f_terms:"条款", f_support:"支持"
     }
   };
 
@@ -921,6 +925,15 @@
   document.querySelectorAll(".lang-switch button").forEach(function(b){
     b.addEventListener("click", function(){ applyLang(b.getAttribute("data-lang")); });
   });
+
+  // Idioma inicial: el del teléfono o navegador (español, chino o inglés).
+  (function(){
+    var prefs = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || "en"];
+    for (var i = 0; i < prefs.length; i++) {
+      var code = String(prefs[i] || "").slice(0, 2).toLowerCase();
+      if (I18N[code]) { if (code !== "en") applyLang(code); return; }
+    }
+  })();
 
   /* Paw likes */
   document.querySelectorAll("[data-like]").forEach(function(btn){
@@ -958,11 +971,34 @@
       return;
     }
     err.classList.remove("show");
-    petName = pet;
-    document.getElementById("wlSuccessTitle").textContent =
-      I18N[lang].success_title.replace("{pet}", petName);
-    form.style.display = "none";
-    document.getElementById("wlSuccess").classList.add("show");
+    var btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    // Lista de espera: se guarda en Supabase (tabla public.waitlist).
+    // La clave es la pública de la app: solo deja AGREGAR, nunca leer.
+    fetch("https://fjefeonmpiaxrqennsck.supabase.co/rest/v1/waitlist", {
+      method: "POST",
+      headers: {
+        apikey: "sb_publishable_XNLUs7NErT6mpP-oOXpIiA_EHeESdYn",
+        "Content-Type": "application/json",
+        Prefer: "return=minimal"
+      },
+      body: JSON.stringify({
+        name: name.slice(0, 80), pet: pet.slice(0, 80),
+        kind: document.getElementById("wlKind").value || "Other",
+        email: email.slice(0, 200), lang: lang
+      })
+    }).then(function(r){
+      // 409 = ese correo ya estaba anotado: también es éxito.
+      if (!r.ok && r.status !== 409) throw new Error("http " + r.status);
+      petName = pet;
+      document.getElementById("wlSuccessTitle").textContent =
+        I18N[lang].success_title.replace("{pet}", petName);
+      form.style.display = "none";
+      document.getElementById("wlSuccess").classList.add("show");
+    }).catch(function(){
+      err.textContent = I18N[lang].err_send;
+      err.classList.add("show");
+    }).then(function(){ btn.disabled = false; });
   });
 
   /* Founding card (canvas download) */
